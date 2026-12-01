@@ -388,6 +388,14 @@ SP<Desktop::View::CWLSurface> CPopup::getT1Owner() const {
         return m_layerOwner->wlSurface();
 }
 
+bool CPopup::excludedFromCapture() const {
+    if (const auto WINDOW = m_windowOwner.lock(); WINDOW)
+        return WINDOW->m_ruleApplicator->excludeFromCapture().valueOrDefault();
+
+    const auto LAYER = m_layerOwner.lock();
+    return LAYER && LAYER->m_ruleApplicator->excludeFromCapture().valueOrDefault();
+}
+
 PHLLS CPopup::layerOwner() const {
     return m_layerOwner.lock();
 }

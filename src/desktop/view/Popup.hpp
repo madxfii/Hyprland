@@ -49,6 +49,7 @@ namespace Desktop::View {
 
         SP<Desktop::View::CWLSurface>                       getT1Owner() const;
         PHLLS                                               layerOwner() const;
+        bool                                                excludedFromCapture() const;
         Vector2D                                            coordsRelativeToParent() const;
         Vector2D                                            coordsGlobal() const;
         PHLMONITOR                                          getMonitor() const;

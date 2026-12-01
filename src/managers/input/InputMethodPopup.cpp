@@ -7,6 +7,10 @@
 #include "../../output/Monitor.hpp"
 #include "../../state/MonitorState.hpp"
 #include "../../render/Renderer.hpp"
+#include "../../desktop/view/LayerSurface.hpp"
+#include "../../desktop/view/Popup.hpp"
+#include "../../desktop/view/Window.hpp"
+#include "../../desktop/state/FocusState.hpp"
 
 CInputPopup::CInputPopup(SP<CInputMethodPopupV2> popup_) : m_popup(popup_) {
     m_listeners.commit  = popup_->m_events.commit.listen([this] { onCommit(); });
@@ -24,6 +28,26 @@ SP<Desktop::View::CWLSurface> CInputPopup::queryOwner() {
         return nullptr;
 
     return Desktop::View::CWLSurface::fromResource(FOCUSED->focusedSurface());
+}
+
+bool CInputPopup::ownerExcludedFromCapture() {
+    const auto OWNER = queryOwner();
+    if (!OWNER)
+        return false;
+
+    const auto VIEW = OWNER->view();
+    if (const auto LAYER = Desktop::View::CLayerSurface::fromView(VIEW); LAYER)
+        return LAYER->m_ruleApplicator->excludeFromCapture().valueOrDefault();
+
+    if (const auto POPUP = Desktop::View::CPopup::fromView(VIEW); POPUP)
+        return POPUP->excludedFromCapture();
+
+    // subsurfaces have no direct way back, text input follows the focused window
+    auto window = Desktop::View::CWindow::fromView(VIEW);
+    if (!window)
+        window = Desktop::focusState()->window();
+
+    return window && window->m_ruleApplicator->excludeFromCapture().valueOrDefault();
 }
 
 void CInputPopup::onDestroy() {

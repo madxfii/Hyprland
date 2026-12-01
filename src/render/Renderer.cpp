@@ -1286,6 +1286,9 @@ void IHyprRenderer::renderIME(PHLMONITOR pMonitor, const Time::steady_tp& now, c
 
     // Render IME popups above everything
     for (auto const& imep : g_pInputManager->m_relay.m_inputMethodPopups) {
+        if UNLIKELY (m_bRenderingCapture && imep->ownerExcludedFromCapture())
+            continue;
+
         if (imep->shouldBeRendered())
             renderIMEPopup(imep.get(), pMonitor, now);
     }
@@ -3061,6 +3064,11 @@ bool IHyprRenderer::hasViewsExcludedFromCapture(PHLMONITOR pMonitor) {
     if (WINDOW)
         return true;
 
+    // a closing view is still on screen as a snapshot
+    const bool FADEOUT = std::ranges::any_of(Desktop::fadingOutState()->fadeouts(), [&](const auto& f) { return f && f->excludedFromCapture() && f->monitor() == pMonitor; });
+    if (FADEOUT)
+        return true;
+
     return std::ranges::any_of(Desktop::layerState()->layers(),
                                [&](const auto& l) { return l->m_ruleApplicator->excludeFromCapture().valueOrDefault() && l->m_monitor == pMonitor && l->visible(); });
 }
@@ -3303,6 +3311,9 @@ void IHyprRenderer::renderFadeouts(PHLMONITOR monitor, Desktop::eFadeoutPlane pl
             continue;
 
         if (fadeout->workspace() && fadeout->workspace() != workspace)
+            continue;
+
+        if (m_bRenderingCapture && fadeout->excludedFromCapture())
             continue;
 
         fadeouts.emplace_back(fadeout);

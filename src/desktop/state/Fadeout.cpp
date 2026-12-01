@@ -11,6 +11,10 @@ PHLWORKSPACEREF IFadeout::workspace() const {
     return m_workspace;
 }
 
+bool IFadeout::excludedFromCapture() const {
+    return m_excludedFromCapture;
+}
+
 SFadeoutRenderEffects IFadeout::effects() const {
     return m_effects;
 }

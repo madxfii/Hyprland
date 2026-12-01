@@ -18,7 +18,10 @@ class CInputPopup {
 
     // If a popup's base surface (ti -> owner) is not focused,
     // don't show the popup.
-    bool                   shouldBeRendered();
+    bool shouldBeRendered();
+
+    // candidate windows show what is typed into the owner
+    bool                   ownerExcludedFromCapture();
 
     CBox                   globalBox();
     SP<CWLSurfaceResource> getSurface();

@@ -251,6 +251,7 @@ static std::expected<WindowRuleEffectValue, std::string> parseWindowRuleEffect(C
         case WINDOW_RULE_EFFECT_XRAY:
         case WINDOW_RULE_EFFECT_RENDER_UNFOCUSED:
         case WINDOW_RULE_EFFECT_NO_SCREEN_SHARE:
+        case WINDOW_RULE_EFFECT_EXCLUDE_FROM_CAPTURE:
         case WINDOW_RULE_EFFECT_NO_VRR:
         case WINDOW_RULE_EFFECT_NO_AUTO_HDR:
         case WINDOW_RULE_EFFECT_CONFINE_POINTER:

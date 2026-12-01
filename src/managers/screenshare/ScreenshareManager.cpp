@@ -25,6 +25,9 @@ void CScreenshareManager::onOutputCommit(PHLMONITOR monitor) {
         return; // nothing to share
     }
 
+    // render the scene for captures at most once per output frame
+    monitor->resources()->m_captureFBValid = false;
+
     std::ranges::for_each(m_pendingFrames, [&](WP<CScreenshareFrame>& frame) {
         if (frame.expired() || !frame->m_shared || frame->done())
             return;

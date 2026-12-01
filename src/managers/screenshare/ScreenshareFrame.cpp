@@ -8,6 +8,7 @@
 #include "../../render/Renderer.hpp"
 #include "../../render/OpenGL.hpp"
 #include "../../output/Monitor.hpp"
+#include "../../output/MonitorResources.hpp"
 #include "../../state/MonitorState.hpp"
 #include "../../desktop/view/Window.hpp"
 #include "../../desktop/state/FocusState.hpp"
@@ -150,6 +151,8 @@ void CScreenshareFrame::copy() {
     // TODO: is this right? this is right after we commit to aq, not when page flip happens..
     m_callback(RESULT_TIMESTAMP);
 
+    prepareCaptureScene();
+
     // store a snapshot before the permission popup so we don't break screenshots
     const auto PERM = g_pDynamicPermissionManager->clientPermissionMode(m_session->m_client, PERMISSION_TYPE_SCREENCOPY);
     if (PERM == PERMISSION_RULE_ALLOW_MODE_PENDING) {
@@ -179,7 +182,15 @@ void CScreenshareFrame::renderMonitor() {
 
     const auto PMONITOR = m_session->monitor();
 
-    auto       TEXTURE = g_pHyprRenderer->m_renderData.pMonitor->resources()->getMirrorTexture();
+    // fail closed: never fall back to the output frame, it contains the excluded views
+    if UNLIKELY (m_captureScene == CAPTURE_SCENE_FAILED) {
+        g_pHyprRenderer->startRenderPass();
+        g_pHyprRenderer->draw(CClearPassElement::SClearData{Colors::BLACK}, {0, 0, m_bufferSize.x, m_bufferSize.y});
+        return;
+    }
+
+    const auto RESOURCES = g_pHyprRenderer->m_renderData.pMonitor->resources();
+    auto       TEXTURE   = m_captureScene == CAPTURE_SCENE_READY ? RESOURCES->captureFB()->getTexture() : RESOURCES->getMirrorTexture();
     if (!TEXTURE) {
         LOGM(Log::ERR, "Invalid source texture");
         return;
@@ -238,7 +249,7 @@ void CScreenshareFrame::renderMonitor() {
     };
 
     for (auto const& l : Desktop::layerState()->layers()) {
-        if (!l->m_ruleApplicator->noScreenShare().valueOrDefault())
+        if (!l->m_ruleApplicator->noScreenShare().valueOrDefault() || l->m_ruleApplicator->excludeFromCapture().valueOrDefault())
             continue;
 
         if UNLIKELY (!l->visible())
@@ -261,7 +272,7 @@ void CScreenshareFrame::renderMonitor() {
     }
 
     for (auto const& w : Desktop::windowState()->windows()) {
-        if (!w->m_ruleApplicator->noScreenShare().valueOrDefault())
+        if (!w->m_ruleApplicator->noScreenShare().valueOrDefault() || w->m_ruleApplicator->excludeFromCapture().valueOrDefault())
             continue;
 
         if (!g_pHyprRenderer->shouldRenderWindow(w, PMONITOR))
@@ -320,6 +331,10 @@ void CScreenshareFrame::renderWindow() {
     const auto PWINDOW  = m_session->m_window.lock();
     const auto PMONITOR = m_session->monitor();
 
+    // an excluded window yields an empty frame
+    if (isSharingExcludedWindow())
+        return;
+
     const auto NOW = Time::steadyNow();
 
     // TODO: implement a monitor independent render mode to buffer that does this in CHyprRenderer::begin() or something like that
@@ -366,11 +381,20 @@ void CScreenshareFrame::render() {
     if (PERM == PERMISSION_RULE_ALLOW_MODE_PENDING)
         return;
 
-    bool windowShareDenied = m_session->m_type == SHARE_WINDOW && m_session->m_window->m_ruleApplicator && m_session->m_window->m_ruleApplicator->noScreenShare().valueOrDefault();
+    const bool EXCLUDED = isSharingExcludedWindow();
+    bool       windowShareDenied =
+        !EXCLUDED && m_session->m_type == SHARE_WINDOW && m_session->m_window->m_ruleApplicator && m_session->m_window->m_ruleApplicator->noScreenShare().valueOrDefault();
     g_pHyprRenderer->startRenderPass();
     if (PERM == PERMISSION_RULE_ALLOW_MODE_DENY || windowShareDenied) {
         CBox texbox = CBox{m_bufferSize / 2.F, g_pHyprRenderer->m_screencopyDeniedTexture->m_size}.translate(-g_pHyprRenderer->m_screencopyDeniedTexture->m_size / 2.F);
         g_pHyprRenderer->draw(CTexPassElement::SRenderData{.tex = g_pHyprRenderer->m_screencopyDeniedTexture, .box = texbox}, texbox);
+        return;
+    }
+
+    // the temp FB may predate the rule, drop it
+    if (EXCLUDED) {
+        if (m_session->m_tempFB)
+            m_session->m_tempFB->release();
         return;
     }
 
@@ -387,6 +411,35 @@ void CScreenshareFrame::render() {
         case SHARE_WINDOW: renderWindow(); break;
         case SHARE_NONE:
         default: return;
+    }
+}
+
+bool CScreenshareFrame::isSharingExcludedWindow() const {
+    if (m_session->m_type != SHARE_WINDOW)
+        return false;
+
+    const auto PWINDOW = m_session->m_window.lock();
+    return PWINDOW && PWINDOW->m_ruleApplicator && PWINDOW->m_ruleApplicator->excludeFromCapture().valueOrDefault();
+}
+
+void CScreenshareFrame::prepareCaptureScene() {
+    m_captureScene = CAPTURE_SCENE_UNNEEDED;
+
+    if (m_session->m_type != SHARE_MONITOR && m_session->m_type != SHARE_REGION)
+        return;
+
+    const auto PMONITOR = m_session->monitor();
+
+    if (!g_pHyprRenderer->hasViewsExcludedFromCapture(PMONITOR)) {
+        PMONITOR->resources()->releaseCaptureFB();
+        return;
+    }
+
+    if (PMONITOR->resources()->m_captureFBValid || g_pHyprRenderer->renderCaptureScene(PMONITOR))
+        m_captureScene = CAPTURE_SCENE_READY;
+    else {
+        LOGM(Log::ERR, "Failed to render the capture scene, sending an empty frame");
+        m_captureScene = CAPTURE_SCENE_FAILED;
     }
 }
 

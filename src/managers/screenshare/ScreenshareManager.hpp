@@ -189,6 +189,17 @@ namespace Screenshare {
         void renderWindow();
 
         void storeTempFB();
+        void prepareCaptureScene();
+        bool isSharingExcludedWindow() const;
+
+        // state of the scene without exclude_from_capture views
+        enum eCaptureScene : uint8_t {
+            CAPTURE_SCENE_UNNEEDED = 0,
+            CAPTURE_SCENE_READY,
+            CAPTURE_SCENE_FAILED,
+        };
+
+        eCaptureScene m_captureScene = CAPTURE_SCENE_UNNEEDED;
 
         friend class CScreenshareManager;
         friend class CScreenshareSession;

@@ -81,6 +81,8 @@ namespace Render {
         bool                                shouldRenderWindow(PHLWINDOW, PHLMONITOR);
         bool                                shouldRenderWindow(PHLWINDOW);
         bool                                shouldRenderMonitor(PHLMONITOR);
+        bool                                hasViewsExcludedFromCapture(PHLMONITOR);
+        bool                                renderCaptureScene(PHLMONITOR);
         void                                ensureCursorRenderingMode();
         bool                                shouldRenderCursor();
         void                                setCursorHidden(bool hide);
@@ -108,6 +110,7 @@ namespace Render {
         NColorManagement::PImageDescription workBufferImageDescription();
         bool                                m_bBlockSurfaceFeedback = false;
         bool                                m_bRenderingSnapshot    = false;
+        bool                                m_bRenderingCapture     = false;
         PHLMONITORREF                       m_mostHzMonitor;
         bool                                m_directScanoutBlocked = false;
 

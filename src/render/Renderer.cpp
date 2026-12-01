@@ -556,6 +556,9 @@ void IHyprRenderer::renderWindow(PHLWINDOW pWindow, PHLMONITOR pMonitor, const T
     if (!pWindow->m_isMapped)
         return;
 
+    if UNLIKELY (m_bRenderingCapture && pWindow->m_ruleApplicator->excludeFromCapture().valueOrDefault())
+        return;
+
     TRACY_GPU_ZONE("RenderWindow");
 
     const auto  PWORKSPACE = pWindow->m_workspace;
@@ -937,6 +940,9 @@ void IHyprRenderer::renderLayer(PHLLS pLayer, PHLMONITOR pMonitor, const Time::s
         return;
 
     if (!pLayer->visible())
+        return;
+
+    if UNLIKELY (m_bRenderingCapture && pLayer->m_ruleApplicator->excludeFromCapture().valueOrDefault())
         return;
 
     // skip rendering based on abovelock rule and make sure to not render abovelock layers twice
@@ -1756,6 +1762,9 @@ bool IHyprRenderer::beginRender(PHLMONITOR pMonitor, CRegion& damage, eRenderMod
 
     if (HAS_MIRROR_FB && !RESOURCES->shouldKeepMirrorFB())
         RESOURCES->releaseMirrorFB();
+
+    if (m_renderMode == RENDER_MODE_NORMAL && !RESOURCES->shouldKeepMirrorFB())
+        RESOURCES->releaseCaptureFB();
 
     if (m_renderMode == RENDER_MODE_FULL_FAKE)
         return beginFullFakeRenderInternal(pMonitor, damage, fb, simple);
@@ -3043,6 +3052,65 @@ SP<IRenderbuffer> IHyprRenderer::getOrCreateRenderbuffer(SP<Aquamarine::IBuffer>
 
 bool IHyprRenderer::beginFullFakeRender(PHLMONITOR pMonitor, CRegion& damage, SP<IFramebuffer> fb) {
     return beginRender(pMonitor, damage, RENDER_MODE_FULL_FAKE, nullptr, fb, true);
+}
+
+bool IHyprRenderer::hasViewsExcludedFromCapture(PHLMONITOR pMonitor) {
+    const bool WINDOW = std::ranges::any_of(Desktop::windowState()->windows(), [&](const auto& w) {
+        return w->m_ruleApplicator->excludeFromCapture().valueOrDefault() && !w->isHidden() && shouldRenderWindow(w, pMonitor);
+    });
+    if (WINDOW)
+        return true;
+
+    return std::ranges::any_of(Desktop::layerState()->layers(),
+                               [&](const auto& l) { return l->m_ruleApplicator->excludeFromCapture().valueOrDefault() && l->m_monitor == pMonitor && l->visible(); });
+}
+
+bool IHyprRenderer::renderCaptureScene(PHLMONITOR pMonitor) {
+    const auto RESOURCES = pMonitor->resources();
+    const auto FB        = RESOURCES->captureFB();
+    if (!FB->isAllocated())
+        return false;
+
+    // The blur cache is built from the background and bottom layers. If one of those is excluded,
+    // it must be rebuilt for this pass, and again for the output afterwards.
+    const bool EXCLUDED_IN_BLUR_CACHE = std::ranges::any_of(Desktop::layerState()->layers(), [&](const auto& l) {
+        return l->m_ruleApplicator->excludeFromCapture().valueOrDefault() && l->m_monitor == pMonitor && l->m_layer <= ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM;
+    });
+    if (EXCLUDED_IN_BLUR_CACHE)
+        pMonitor->m_blurFBDirty = true;
+
+    CRegion damage{0, 0, sc<int>(pMonitor->m_transformedSize.x), sc<int>(pMonitor->m_transformedSize.y)};
+    if (!beginRender(pMonitor, damage, RENDER_MODE_FULL_FAKE, nullptr, FB, false))
+        return false;
+
+    // this pass is never presented, clients must not get frame feedback for it
+    const bool BLOCKED_FEEDBACK = m_bBlockSurfaceFeedback;
+    m_bBlockSurfaceFeedback     = true;
+    m_bRenderingCapture         = true;
+
+    const auto NOW       = Time::steadyNow();
+    const CBox RENDERBOX = {0, 0, sc<int>(pMonitor->m_pixelSize.x), sc<int>(pMonitor->m_pixelSize.y)};
+
+    renderWorkspace(pMonitor, pMonitor->m_activeWorkspace, NOW, RENDERBOX);
+    renderLockscreen(pMonitor, NOW, RENDERBOX);
+    renderIME(pMonitor, NOW, RENDERBOX);
+
+    if (pMonitor == Desktop::focusState()->monitor()) {
+        Notification::overlay()->draw(pMonitor);
+        ErrorOverlay::overlay()->draw();
+    }
+
+    m_renderData.blockScreenShader = true;
+    endRender();
+
+    m_bRenderingCapture     = false;
+    m_bBlockSurfaceFeedback = BLOCKED_FEEDBACK;
+
+    if (EXCLUDED_IN_BLUR_CACHE)
+        pMonitor->m_blurFBDirty = true;
+
+    RESOURCES->m_captureFBValid = true;
+    return true;
 }
 
 bool IHyprRenderer::beginRenderToBuffer(PHLMONITOR pMonitor, CRegion& damage, SP<IHLBuffer> buffer, bool simple) {

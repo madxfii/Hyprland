@@ -28,6 +28,12 @@ namespace Monitor {
         SP<Render::ITexture>     getMirrorTexture();
         SP<Render::ITexture>     m_mirrorTex;
 
+        // scene without exclude_from_capture views, only allocated while a capture needs it
+        SP<Render::IFramebuffer> captureFB();
+        void                     releaseCaptureFB();
+        // whether captureFB() holds the scene of the current output frame
+        bool                     m_captureFBValid = false;
+
         SP<Render::ITexture>     m_stencilTex; // TODO fix blur ignore alpha and remove
         SP<Render::IFramebuffer> m_blurFB;
 
@@ -43,6 +49,7 @@ namespace Monitor {
         };
 
         SP<Render::IFramebuffer>            m_monitorMirrorFB;
+        SP<Render::IFramebuffer>            m_captureFB;
         CRegion                             m_mirrorFBStaleDamage;
         WP<CMonitor>                        m_monitor;
         DRMFormat                           m_drmFormat;

@@ -133,6 +133,27 @@ SP<Render::IFramebuffer> CMonitorResources::mirrorFB() {
     return m_monitorMirrorFB;
 }
 
+SP<Render::IFramebuffer> CMonitorResources::captureFB() {
+    if (!m_captureFB)
+        m_captureFB = g_pHyprRenderer->createFB(std::format("Monitor {} capture FB", m_monitor->m_name));
+
+    if (!m_captureFB->isAllocated()) {
+        m_captureFB->alloc(m_size.x, m_size.y, m_drmFormat);
+        m_captureFBValid = false;
+    }
+
+    m_captureFB->setImageDescription(m_monitor->workBufferImageDescription());
+
+    return m_captureFB;
+}
+
+void CMonitorResources::releaseCaptureFB() {
+    if (m_captureFB)
+        m_captureFB->release();
+
+    m_captureFBValid = false;
+}
+
 SP<Render::ITexture> CMonitorResources::getMirrorTexture() {
     return hasMirrorFB() ? mirrorFB()->getTexture() : nullptr;
 }

@@ -137,3 +137,8 @@ TEST_CASE(windowRefocusRestoresKeyboardFocusAfterSurfaceFocusCleared) {
 
     OK(getFromSocket(std::format("/eval hl.plugin.test.check_keyboard_focus_window('{}')", WINDOW_CLASS)));
 }
+
+TEST_CASE(layerRuleExcludeFromCaptureParses) {
+    OK(getFromSocket("/eval hl.layer_rule({ match = { namespace = 'capture-excluded-layer' }, exclude_from_capture = true })"));
+    EXPECT(spawnLayer("capture-excluded-layer"), true);
+}

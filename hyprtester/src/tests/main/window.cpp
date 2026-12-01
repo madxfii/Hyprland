@@ -1943,3 +1943,18 @@ TEST_CASE(sendFsWindowToAnotherWorkspace) {
         ASSERT_CONTAINS(str, "floating: 1");
     }
 }
+
+TEST_CASE(excludeFromCaptureProp) {
+    OK(getFromSocket("/eval hl.window_rule({ match = { class = 'capture_excluded' }, exclude_from_capture = true })"));
+
+    ASSERT(!!Tests::spawnKitty("capture_excluded"), true);
+    EXPECT_CONTAINS(getFromSocket("/getprop active exclude_from_capture"), "true");
+    // the two capture rules are independent
+    EXPECT_CONTAINS(getFromSocket("/getprop active no_screen_share"), "false");
+
+    OK(getFromSocket("/dispatch hl.dsp.window.set_prop({ window = 'class:capture_excluded', prop = 'exclude_from_capture', value = '0' })"));
+    EXPECT_CONTAINS(getFromSocket("/getprop active exclude_from_capture"), "false");
+
+    ASSERT(!!Tests::spawnKitty("capture_included"), true);
+    EXPECT_CONTAINS(getFromSocket("/getprop active exclude_from_capture"), "false");
+}

@@ -1620,6 +1620,8 @@ static std::string dispatchGetProp(eHyprCtlOutputFormat format, std::string requ
         return windowPropToString(PWINDOW->m_ruleApplicator->noFollowMouse());
     else if (PROP == "no_screen_share")
         return windowPropToString(PWINDOW->m_ruleApplicator->noScreenShare());
+    else if (PROP == "exclude_from_capture")
+        return windowPropToString(PWINDOW->m_ruleApplicator->excludeFromCapture());
     else if (PROP == "no_vrr")
         return windowPropToString(PWINDOW->m_ruleApplicator->noVRR());
     else if (PROP == "no_auto_hdr")

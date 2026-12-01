@@ -838,6 +838,8 @@ ActionResult Actions::setProp(const std::string& PROP, const std::string& VAL, s
             parsePropTrivial(PWINDOW->m_ruleApplicator->noFollowMouse(), VAL);
         else if (PROP == "no_screen_share")
             parsePropTrivial(PWINDOW->m_ruleApplicator->noScreenShare(), VAL);
+        else if (PROP == "exclude_from_capture")
+            parsePropTrivial(PWINDOW->m_ruleApplicator->excludeFromCapture(), VAL);
         else if (PROP == "no_vrr")
             parsePropTrivial(PWINDOW->m_ruleApplicator->noVRR(), VAL);
         else if (PROP == "no_auto_hdr")
